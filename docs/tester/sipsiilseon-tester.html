@@ -638,7 +638,7 @@ function hostCreate(){
   return `${topbar('펀딩 열기')}<div class="pad">
     <p class="sub" style="margin-top:6px">${esc(S.host.name)}님, 생일에 받고 싶은 선물 하나를 적어 주세요.</p>
     <div class="glass card stack" style="margin-top:16px">
-      <label class="field"><span>상품명<em>*</em></span><input class="inp ${UI.err.name?'bad':''}" data-bind="draft.name" value="${esc(d.name||'')}" placeholder="예: 이북리더기"></label>${errLine('name')}
+      <label class="field"><span>상품명<em>*</em></span><input class="inp ${UI.err.name?'bad':''}" data-bind="draft.name" value="${esc(d.name||'')}" placeholder="상품명을 입력해 주세요"></label>${errLine('name')}
       <label class="field"><span>가격<em>*</em></span><input class="inp ${UI.err.price?'bad':''}" data-bind="draft.price" value="${esc(d.price||'')}" inputmode="numeric" placeholder="숫자만 입력 (원)"></label>${errLine('price')}
       <label class="field"><span>이미지 (선택)</span><input class="inp" type="file" accept="image/*" id="imgInput" style="padding-top:13px;font-size:14px"></label>
       ${d.image ? `<div style="display:flex;align-items:center;gap:10px"><img src="${d.image}" alt="" style="width:56px;height:56px;border-radius:12px;object-fit:cover"><button class="linkbtn" data-a="clearImg">이미지 빼기</button></div>` : ''}

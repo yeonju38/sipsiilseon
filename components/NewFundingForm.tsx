@@ -39,7 +39,7 @@ export default function NewFundingForm() {
         <p className="sub" style={{ marginTop: 6 }}>생일에 받고 싶은 선물 하나를 적어 주세요.</p>
         <div className="glass card stack" style={{ marginTop: 16 }}>
           <Field label="상품명" required error={err.productName}>
-            <input className={`inp ${err.productName ? 'bad' : ''}`} value={f.productName} onChange={(e) => setF({ ...f, productName: e.target.value })} {...onEnter(submit)} placeholder="예: 이북리더기" />
+            <input className={`inp ${err.productName ? 'bad' : ''}`} value={f.productName} onChange={(e) => setF({ ...f, productName: e.target.value })} {...onEnter(submit)} placeholder="상품명을 입력해 주세요" />
           </Field>
           <Field label="가격" required error={err.price}>
             <input className={`inp ${err.price ? 'bad' : ''}`} inputMode="numeric" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} {...onEnter(submit)} placeholder="숫자만 입력 (원)" />
