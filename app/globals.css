@@ -32,6 +32,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     radial-gradient(90% 35% at 100% 100%,rgba(255,226,122,.3),transparent 60%),
     var(--color-bg);}
 @media (min-width:431px){body{background:var(--color-chip)}.shell{box-shadow:0 0 0 1px var(--color-line),0 30px 60px -30px rgba(42,38,24,.25)}}
+/* 화면 내용 여백: 좌우 20px로 버튼·카드가 화면 끝에 붙지 않게 한다 (테스터와 같은 값). 아래는 아이폰 홈 바만큼 더 띄운다 */
+.pad{padding:6px 20px calc(36px + env(safe-area-inset-bottom,0px))}
 .topbar{top:env(safe-area-inset-top,0px)}
 .topbar{position:sticky;z-index:10;display:flex;align-items:center;gap:6px;height:50px;padding:0 10px;
   background:rgba(251,248,238,.72);backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%)}
