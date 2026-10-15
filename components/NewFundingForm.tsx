@@ -15,6 +15,12 @@ export default function NewFundingForm() {
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
+  // 칸에 입력하면 그 칸의 에러 문구는 바로 지운다 (예전에는 '펀딩 열기'를 다시 눌러야 지워졌음)
+  function setField(key: 'productName' | 'price' | 'deadline', value: string) {
+    setF({ ...f, [key]: value });
+    if (err[key]) setErr({ ...err, [key]: '' });
+  }
+
   async function submit() {
     const e = validateFunding(f, today);
     setErr(e);
@@ -39,10 +45,10 @@ export default function NewFundingForm() {
         <p className="sub" style={{ marginTop: 6 }}>생일에 받고 싶은 선물 하나를 적어 주세요.</p>
         <div className="glass card stack" style={{ marginTop: 16 }}>
           <Field label="상품명" required error={err.productName}>
-            <input className={`inp ${err.productName ? 'bad' : ''}`} value={f.productName} onChange={(e) => setF({ ...f, productName: e.target.value })} {...onEnter(submit)} placeholder="상품명을 입력해 주세요" />
+            <input className={`inp ${err.productName ? 'bad' : ''}`} value={f.productName} onChange={(e) => setField('productName', e.target.value)} {...onEnter(submit)} placeholder="상품명을 입력해 주세요" />
           </Field>
           <Field label="가격" required error={err.price}>
-            <input className={`inp ${err.price ? 'bad' : ''}`} inputMode="numeric" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} {...onEnter(submit)} placeholder="숫자만 입력 (원)" />
+            <input className={`inp ${err.price ? 'bad' : ''}`} inputMode="numeric" value={f.price} onChange={(e) => setField('price', e.target.value)} {...onEnter(submit)} placeholder="숫자만 입력 (원)" />
           </Field>
           <Field label="이미지 (선택)" error={err.image}>
             <input className="inp" type="file" accept="image/*" style={{ paddingTop: 13, fontSize: 14 }}
@@ -51,7 +57,7 @@ export default function NewFundingForm() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {preview && <img src={preview} alt="" style={{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover' }} />}
           <Field label="마감일" required error={err.deadline}>
-            <input className={`inp ${err.deadline ? 'bad' : ''}`} type="date" min={addDays(today, 1)} max={addDays(today, 30)} value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} />
+            <input className={`inp ${err.deadline ? 'bad' : ''}`} type="date" min={addDays(today, 1)} max={addDays(today, 30)} value={f.deadline} onChange={(e) => setField('deadline', e.target.value)} />
           </Field>
           <p className="muted" style={{ margin: '0 4px' }}>마감일은 내일부터 30일 안으로 정할 수 있어요.</p>
           {err.form && <div className="err" role="alert">{err.form}</div>}

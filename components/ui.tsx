@@ -42,7 +42,7 @@ export function ProductVisual({ name, imageUrl, emoji }: { name: string; imageUr
   if (name.includes('이북리더기'))
     return (
       <div className="pv">
-        <div className="ereader" style={{ transform: 'rotateX(9deg) rotateY(-18deg) rotateZ(2deg)', boxShadow: '26px 30px 46px -22px rgba(60,40,0,.55), inset 0 1px 0 rgba(255,255,255,.25)' }}>
+        <div className="ereader" style={{ boxShadow: '0 18px 34px -18px rgba(60,40,0,.55), inset 0 1px 0 rgba(255,255,255,.25)' }}>
           <div className="scr">{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>
         </div>
       </div>
