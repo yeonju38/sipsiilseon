@@ -8,7 +8,9 @@ import {
 import { fail, ok } from '@/lib/http';
 
 const MAX_TRIES = 3;
-const TIME_LIMIT_MS = 8000; // 대화라 인증서(3초)보다 조금 더 기다린다
+const TIME_LIMIT_MS = 15000; // 대화라 인증서(3초)보다 더 기다린다 (2026-10-15 Gemini 응답이 4~9초로 느려져 8초 → 15초)
+// Vercel 함수가 15초 제한보다 먼저 끊기지 않게 최대 실행 시간을 넉넉히 둔다
+export const maxDuration = 30;
 
 // AI 선물 추천 챗봇: 질문 2~3개 → 샘플 상품 중 3개 추천. 로그인한 주최자만 쓸 수 있다
 export async function POST(req: Request) {
@@ -27,7 +29,7 @@ export async function POST(req: Request) {
   const ids = products.map((p) => p.id);
   const force = mustRecommend(turns);
 
-  // 서비스 루프: 생성 → 검사 → 실패 시 재생성. 3회 또는 8초를 넘기면 규칙 기반 추천
+  // 서비스 루프: 생성 → 검사 → 실패 시 재생성. 3회 또는 15초를 넘기면 규칙 기반 추천
   let answer: RecAnswer | null = null;
   const log: string[] = [];
   const controller = new AbortController();
