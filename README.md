@@ -8,7 +8,7 @@
 | --- | --- |
 | `/` | 시작 (주최자 / 참여자 고르기, 참여자는 링크·코드 입력) |
 | `/login` | 주최자 로그인·가입 (아이디+비밀번호) |
-| `/new` | 펀딩 개설 |
+| `/new` | 펀딩 개설 (AI 선물 추천 챗봇) |
 | `/mypage` | 내 펀딩 목록, 포인트 |
 | `/mypage/{id}` | 마이페이지 (참여자별 금액, 조기 마감, 상품 담기·한 번에 결제·배송지 1회 입력) |
 | `/f/{공유ID}` | 참여 화면 → 테스트 결제 → 메시지 → 인증서 디자인 선택 → 인증서 |
@@ -33,7 +33,8 @@ NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...      # 서버 전용. 절대 공개하지 말 것
 ADMIN_PASSWORD=...                 # 관리자 페이지 비밀번호
-ANTHROPIC_API_KEY=...              # 비워두면 인증서 문구는 기본 문구 사용
+GEMINI_API_KEY=...                 # Google AI Studio 무료 키. 비워두면 인증서는 기본 문구, 챗봇은 규칙 기반 추천
+GEMINI_MODEL=gemini-3.5-flash
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
