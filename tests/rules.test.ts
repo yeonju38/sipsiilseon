@@ -1,0 +1,200 @@
+// 기획서 규칙을 테스트로 고정 (npm test)
+import { describe, expect, it } from 'vitest';
+import {
+  achievementRate, addDays, adminStats, filterAdminOrders, groupByHost, cartSummary, clampQty, validateCart, amountLabel, checkPhrase, computeOrder, fallbackPhrase, hasKeyDeep,
+  toPublicView, validateAddress, validateAmount, validateFunding, validateLoginId, loginIdToEmail, parseShareCode,
+} from '@/lib/rules';
+
+const funding = { product_name: '이북리더기', price: 150000, image_url: null, deadline: '2026-10-30', status: '진행중' as const, share_id: 'abc' };
+const parts = [
+  { name: '민지', amount: 30000, message: '축하해', is_public: true },
+  { name: '서연', amount: 70000, message: '비밀 메시지', is_public: false },
+  { name: '도윤', amount: 10000, message: null, is_public: true },
+];
+
+describe('규칙 2: 참여 금액은 외부에 보이지 않는다', () => {
+  const v = toPublicView(funding, parts, '연주');
+  it('공개 응답 어디에도 amount/total 키가 없다', () => {
+    expect(hasKeyDeep(v, ['amount', 'total'])).toBe(false);
+  });
+  it('공개 응답 어디에도 개별 금액 값이 없다', () => {
+    const json = JSON.stringify(v);
+    for (const p of parts) expect(json).not.toContain(String(p.amount));
+  });
+  it('비공개 메시지는 외부에 나가지 않는다', () => {
+    expect(JSON.stringify(v)).not.toContain('비밀 메시지');
+    expect(v.messages).toEqual([{ name: '민지', message: '축하해' }]);
+  });
+  it('참여자 이름은 보인다', () => {
+    expect(v.participants.map((p) => p.name)).toEqual(['민지', '서연', '도윤']);
+  });
+});
+
+describe('규칙 3: 목표를 넘어도 달성률이 계속 오른다', () => {
+  it('120%까지 계산된다', () => {
+    expect(achievementRate(180000, 150000)).toBe(120);
+  });
+});
+
+describe('규칙 4: 포인트로 상품 구매 (부족하면 추가 결제, 남으면 이월)', () => {
+  it('부족하면 차액만 추가 결제', () => {
+    expect(computeOrder(110000, 150000)).toEqual({ used: 110000, extra: 40000, left: 0 });
+  });
+  it('남으면 이월', () => {
+    expect(computeOrder(110000, 34000)).toEqual({ used: 34000, extra: 0, left: 76000 });
+  });
+  it('포인트 0원이면 추가 결제만으로 구매', () => {
+    expect(computeOrder(0, 18500)).toEqual({ used: 0, extra: 18500, left: 0 });
+  });
+});
+
+describe('1단계 완성 기준: 펀딩 개설 검증', () => {
+  const today = '2026-10-13';
+  it('상품명 없이 저장하면 에러', () => {
+    expect(validateFunding({ productName: '', price: '150000', deadline: addDays(today, 7) }, today).productName).toBe('상품명을 입력해 주세요');
+  });
+  it('가격이 숫자가 아니면 에러', () => {
+    expect(validateFunding({ productName: 'a', price: '십오만', deadline: addDays(today, 7) }, today).price).toBeDefined();
+  });
+  it('마감일은 내일 ~ 30일', () => {
+    expect(validateFunding({ productName: 'a', price: '1', deadline: today }, today).deadline).toBeDefined();
+    expect(validateFunding({ productName: 'a', price: '1', deadline: addDays(today, 31) }, today).deadline).toBeDefined();
+    expect(validateFunding({ productName: 'a', price: '1', deadline: addDays(today, 30) }, today)).toEqual({});
+  });
+});
+
+describe('결제 금액: 1회 1,000 ~ 100,000원, 숫자만', () => {
+  it.each([['999', false], ['1000', true], ['100000', true], ['100001', false], ['abc', false], ['', false], ['50,000', true]])('%s → %s', (raw, valid) => {
+    expect(validateAmount(raw) === null).toBe(valid);
+  });
+});
+
+describe('배송지 검증', () => {
+  it('빈 값은 각각 에러', () => {
+    expect(Object.keys(validateAddress({}))).toEqual(['recipient', 'phone', 'address']);
+  });
+  it('정상 입력은 통과', () => {
+    expect(validateAddress({ recipient: '연주', phone: '010-1234-5678', address: '서울' })).toEqual({});
+  });
+});
+
+describe('주최자 아이디: 영문 소문자+숫자 4~20자', () => {
+  it('빈 값, 길이, 허용하지 않는 글자는 에러', () => {
+    expect(validateLoginId('  ')).not.toBeNull();
+    expect(validateLoginId('abc')).not.toBeNull();
+    expect(validateLoginId('a'.repeat(21))).not.toBeNull();
+    expect(validateLoginId('yeon_ju')).not.toBeNull();
+    expect(validateLoginId('연주1234')).not.toBeNull();
+    expect(validateLoginId('a@b.com')).not.toBeNull();
+  });
+  it('정상 아이디는 통과하고, 대문자는 소문자로 맞춘다', () => {
+    expect(validateLoginId('yeonju02')).toBeNull();
+    expect(validateLoginId(' YeonJu02 ')).toBeNull();
+    expect(loginIdToEmail(' YeonJu02 ')).toBe('yeonju02@sipsiilseon.app');
+  });
+});
+
+describe('첫 화면: 공유 링크·코드로 참여 화면 찾기', () => {
+  it('8자리 코드나 링크 전체에서 코드를 꺼낸다', () => {
+    expect(parseShareCode(' Ab3_x-9Z ')).toBe('Ab3_x-9Z');
+    expect(parseShareCode('http://localhost:3000/f/Ab3_x-9Z')).toBe('Ab3_x-9Z');
+    expect(parseShareCode('친구가 보낸 링크 https://sipsiilseon.vercel.app/f/Ab3_x-9Z?from=kakao')).toBe('Ab3_x-9Z');
+  });
+  it('형식이 맞지 않으면 null', () => {
+    expect(parseShareCode('')).toBeNull();
+    expect(parseShareCode('abc')).toBeNull();
+    expect(parseShareCode('Ab3_x-9Z1')).toBeNull();
+    expect(parseShareCode('https://sipsiilseon.vercel.app/f/Ab3_x-9Z1')).toBeNull();
+  });
+});
+
+describe('참여 버튼 문구', () => {
+  it('이북리더기는 기획서 예시 문구', () => {
+    expect(amountLabel(10000, '이북리더기')).toBe('1만원으로 이북리더기 전원 버튼 사기');
+    expect(amountLabel(50000, '이북리더기')).toBe('5만원으로 이북리더기 주주 되기');
+  });
+});
+
+describe('서비스 루프: 인증서 문구 검사', () => {
+  const c = { name: '민지', product: '이북리더기', host: '연주', amount: 30000 };
+  it('금액 숫자가 들어가면 실패', () => {
+    expect(checkPhrase('민지님이 30,000원으로 주주가 됐어요', c).ok).toBe(false);
+    expect(checkPhrase('민지님 3만 보탬', c).ok).toBe(false);
+  });
+  it('40자를 넘으면 실패', () => {
+    expect(checkPhrase('민지'.repeat(25), c).ok).toBe(false);
+  });
+  it('이름·상품명이 없으면 실패', () => {
+    expect(checkPhrase('작은 마음이 모여 큰 선물이 되었어요', c).ok).toBe(false);
+  });
+  it('조건을 지키면 통과', () => {
+    expect(checkPhrase('이북리더기의 전원 버튼은 민지님이 샀다!', c).ok).toBe(true);
+  });
+  it('기본 문구에는 금액이 없다', () => {
+    for (let i = 0; i < 10; i++) expect(fallbackPhrase(c, () => i / 10)).not.toMatch(/\d/);
+  });
+});
+
+describe('장바구니: 합계(가격×수량)로 한 번에 계산', () => {
+  it('합계가 포인트보다 크면 차액을 한 번만 결제한다', () => {
+    expect(cartSummary(110000, [{ price: 34000, qty: 1 }, { price: 150000, qty: 1 }])).toEqual({ count: 2, total: 184000, used: 110000, extra: 74000, left: 0 });
+  });
+  it('수량을 곱해서 계산하고, 남으면 이월된다', () => {
+    expect(cartSummary(110000, [{ price: 18500, qty: 2 }, { price: 13500, qty: 3 }])).toEqual({ count: 5, total: 77500, used: 77500, extra: 0, left: 32500 });
+  });
+  it('빈 장바구니는 합계 0', () => {
+    expect(cartSummary(5000, [])).toEqual({ count: 0, total: 0, used: 0, extra: 0, left: 5000 });
+  });
+  it('수량은 1~10으로 맞춘다', () => {
+    expect(clampQty(0)).toBe(1); expect(clampQty(11)).toBe(10); expect(clampQty(3)).toBe(3);
+  });
+  it('장바구니 검사: 같은 상품은 수량을 합치고, 범위를 벗어나면 막는다', () => {
+    expect(validateCart([{ id: 1, qty: 2 }, { id: '1', qty: 1 }, { id: 'target' }])).toEqual({ lines: [{ id: 1, qty: 3 }, { id: 'target', qty: 1 }], error: null });
+    expect(validateCart([]).error).not.toBeNull();
+    expect(validateCart(undefined).error).not.toBeNull();
+    expect(validateCart([{ id: 1, qty: 0 }]).error).not.toBeNull();
+    expect(validateCart([{ id: 1, qty: 11 }]).error).not.toBeNull();
+    expect(validateCart([{ id: 1, qty: 6 }, { id: 1, qty: 5 }]).error).not.toBeNull();
+    expect(validateCart([{ id: 'abc', qty: 1 }]).error).not.toBeNull();
+    expect(validateCart(Array.from({ length: 11 }, (_, i) => ({ id: i + 1, qty: 1 }))).error).not.toBeNull();
+  });
+});
+
+describe('관리자 통계', () => {
+  it('펀딩·참여·주문 개수와 평균 달성률을 계산하고 금액 합계는 내지 않는다', () => {
+    const s = adminStats({
+      fundings: [{ id: 'a', price: 100000, status: '마감' }, { id: 'b', price: 50000, status: '진행중' }],
+      participations: [{ funding_id: 'a', amount: 120000 }, { funding_id: 'b', amount: 10000 }, { funding_id: 'b', amount: 5000 }],
+      orders: [{ status: '접수' }, { status: '배송중' }, { status: '접수' }],
+      certificates: 2,
+    });
+    expect(s).toMatchObject({ fundings: 2, open: 1, closed: 1, avgRate: 75, achieved: 1, participations: 3, certificates: 2, orders: 3 });
+    expect(s.ordersByStatus).toEqual({ 배송지대기: 0, 접수: 2, 주문완료: 0, 배송중: 1, 배송완료: 0 });
+    expect(hasKeyDeep(s, ['amount', 'total'])).toBe(false);
+  });
+  it('펀딩이 없으면 0', () => {
+    expect(adminStats({ fundings: [], participations: [], orders: [], certificates: 0 }).avgRate).toBe(0);
+  });
+});
+
+describe('관리자 주문 나눠 보기', () => {
+  const os = [
+    { order_no: 1, status: '접수', host_name: '연주', funding_name: '이북리더기', recipient: '김연주', order_items: [{ name: '이북리더기' }] },
+    { order_no: 2, status: '배송중', host_name: '민수', funding_name: '다이슨 에어랩', recipient: '김민수', order_items: [{ name: '다이슨 에어랩 i.d.' }] },
+    { order_no: 3, status: '접수', host_name: '지아', funding_name: '스탠리 텀블러', recipient: '박지아', order_items: [{ name: '스탠리 퀜처 텀블러' }, { name: '이솝 핸드 밤' }] },
+    { order_no: 4, status: '접수', host_name: '연주', funding_name: '이북리더기', recipient: '김연주', order_items: [{ name: '널담 뚱카롱' }] },
+  ];
+  it('상태 탭으로 거른다', () => {
+    expect(filterAdminOrders(os, '접수', '').map((o) => o.order_no)).toEqual([1, 3, 4]);
+    expect(filterAdminOrders(os, '전체', '').length).toBe(4);
+  });
+  it('주최자·받는 사람·상품명·주문번호로 검색한다', () => {
+    expect(filterAdminOrders(os, '전체', '지아').map((o) => o.order_no)).toEqual([3]);
+    expect(filterAdminOrders(os, '전체', '핸드 밤').map((o) => o.order_no)).toEqual([3]);
+    expect(filterAdminOrders(os, '전체', '#2').map((o) => o.order_no)).toEqual([2]);
+    expect(filterAdminOrders(os, '접수', '민수')).toEqual([]);
+  });
+  it('주최자별로 묶는다', () => {
+    expect(groupByHost(os).map(([h, l]) => [h, l.length])).toEqual([['연주', 2], ['민수', 1], ['지아', 1]]);
+  });
+});
