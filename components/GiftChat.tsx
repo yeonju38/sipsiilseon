@@ -55,7 +55,15 @@ export default function GiftChat({ onPick, onClose }: { onPick: (name: string, p
 
   function pickBudget(b: string) {
     setBudget(b);
-    send(b === '상관없음' ? '예산은 상관없어요' : `예산은 ${b}로 생각해요`, b);
+    send(b === '상관없음' ? '예산은 상관없어요' : `예산은 ${b}${roParticle(b)} 생각해요`, b);
+  }
+
+  // 마지막 글자에 받침이 있으면 '으로', 없거나 ㄹ 받침이면 '로' (예: 5만원대로, 10만원대 이상으로)
+  function roParticle(word: string) {
+    const code = word.charCodeAt(word.length - 1) - 0xac00;
+    if (code < 0 || code > 11171) return '로';
+    const batchim = code % 28;
+    return batchim === 0 || batchim === 8 ? '로' : '으로';
   }
 
   function submit() {
