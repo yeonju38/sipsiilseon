@@ -3,7 +3,8 @@ import { amountTone, checkPhrase, fallbackPhrase, type PhraseCtx } from './rules
 import { askGemini } from './gemini';
 
 const MAX_TRIES = 3;
-const TIME_LIMIT_MS = 3000;
+// 2026-10-15 Gemini 응답이 느려져(lite도 가끔 4~5초) 3초 → 6초
+const TIME_LIMIT_MS = 6000;
 
 async function askModel(c: PhraseCtx, signal: AbortSignal): Promise<string> {
   const text = await askGemini({
@@ -11,7 +12,9 @@ async function askModel(c: PhraseCtx, signal: AbortSignal): Promise<string> {
     maxTokens: 200,
     system:
       '생일 펀딩 앱의 "주주 인증서"에 들어갈 재치 있는 한국어 문구를 1개만 만든다. ' +
-      '40자 이내, 숫자와 금액은 절대 쓰지 않는다, 참여자 이름이나 상품명을 반드시 넣는다, 따옴표 없이 문구만 출력한다.',
+      // 이름과 상품명을 둘 다 넣으면 40자를 자주 넘어서(10번 중 10번) 하나만 넣게 한다
+      '30자 안팎으로 짧게, 절대 40자를 넘기지 않는다. 참여자 이름과 상품명 중 하나만 넣는다. ' +
+      '숫자와 금액은 절대 쓰지 않는다. 따옴표 없이 문구만 출력한다.',
     turns: [
       {
         role: 'user',
@@ -22,7 +25,7 @@ async function askModel(c: PhraseCtx, signal: AbortSignal): Promise<string> {
   return text.replace(/^["'“”]+|["'“”]+$/g, '');
 }
 
-/** 서비스 루프: 생성 → 검사 → 실패 시 재생성. 3회 또는 3초를 넘기면 기본 문구 */
+/** 서비스 루프: 생성 → 검사 → 실패 시 재생성. 3회 또는 6초를 넘기면 기본 문구 */
 export async function generatePhrase(c: PhraseCtx): Promise<{ text: string; log: string[] }> {
   const log: string[] = [];
   const controller = new AbortController();
@@ -35,9 +38,9 @@ export async function generatePhrase(c: PhraseCtx): Promise<{ text: string; log:
         log.push(`${i}회차 "${t}" → ${r.ok ? '통과' : '실패: ' + r.reasons.join(', ')}`);
         if (r.ok) return { text: t, log };
       } catch (e) {
-        const msg = (e as Error).name === 'AbortError' ? '3초 초과' : (e as Error).message;
+        const msg = (e as Error).name === 'AbortError' ? '시간 초과' : (e as Error).message;
         log.push(`${i}회차 오류: ${msg}`);
-        if (msg === 'NO_KEY' || msg === '3초 초과') break;
+        if (msg === 'NO_KEY' || msg === '시간 초과') break;
       }
     }
   } finally {
