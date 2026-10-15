@@ -2,8 +2,8 @@ import { adminClient } from '@/lib/supabase/admin';
 import { currentUser } from '@/lib/supabase/server';
 import { askGemini } from '@/lib/gemini';
 import {
-  BUDGETS, checkRecommendation, mustRecommend, ruleRecommend, validateChat,
-  type RecAnswer, type RecItem, type RecProduct,
+  BUDGETS, checkRecommendation, mustRecommend, priceRangeFromTexts, productsInRange, ruleRecommend, validateChat, won,
+  type PriceRange, type RecAnswer, type RecItem, type RecProduct,
 } from '@/lib/rules';
 import { fail, ok } from '@/lib/http';
 
@@ -28,6 +28,11 @@ export async function POST(req: Request) {
   if (!products.length) return fail('상품 목록을 불러오지 못했어요', 500);
   const ids = products.map((p) => p.id);
   const force = mustRecommend(turns);
+  // 채팅에 "10만원대"처럼 금액대를 말했으면 그 안의 상품만 AI에게 보여 주고, 검사도 한다
+  const said = turns.filter((t) => t.role === 'user').map((t) => t.text);
+  const range = priceRangeFromTexts(said);
+  const inRange = productsInRange(products, range);
+  const rangeIds = inRange ? inRange.map((p) => p.id) : null;
 
   // 서비스 루프: 생성 → 검사 → 실패 시 재생성. 3회 또는 15초를 넘기면 규칙 기반 추천
   let answer: RecAnswer | null = null;
@@ -41,10 +46,10 @@ export async function POST(req: Request) {
           signal: controller.signal,
           maxTokens: 800,
           json: true,
-          system: systemPrompt(products, budget, force),
+          system: systemPrompt(inRange ?? products, budget, force, inRange ? range : null),
           turns,
         });
-        const r = checkRecommendation(text, ids, force);
+        const r = checkRecommendation(text, ids, force, rangeIds);
         log.push(`${i}회차 → ${r.ok ? '통과' : '실패: ' + r.reasons.join(', ')}`);
         if (r.ok) answer = r.answer;
       } catch (e) {
@@ -61,18 +66,20 @@ export async function POST(req: Request) {
   let source: 'ai' | 'rule' = 'ai';
   if (!answer) {
     source = 'rule';
-    const said = turns.filter((t) => t.role === 'user').map((t) => t.text);
     answer = { type: 'recommend', items: ruleRecommend(products, budget, said) };
   }
   if (answer.type === 'ask') return ok({ type: 'ask', text: answer.text, source, log });
   return ok({ type: 'recommend', items: withProduct(answer.items, products), source, log });
 }
 
-function systemPrompt(products: RecProduct[], budget: string, force: boolean): string {
+function systemPrompt(products: RecProduct[], budget: string, force: boolean, range: PriceRange | null): string {
   const list = products.map((p) => `${p.id}|${p.name}|${p.price}원|${p.band}`).join('\n');
   return [
     '너는 생일 펀딩 앱 "십시일선"의 선물 추천 도우미다. 생일 주인공(사용자)이 친구들에게 받고 싶은 선물 하나를 고르게 돕는다.',
     `사용자가 고른 예산: ${budget}`,
+    ...(range
+      ? [`사용자가 채팅에서 말한 가격: ${range.max === null ? `${won(range.min)} 이상` : `${won(range.min)} ~ ${won(range.max)}`}. 이 가격 안의 상품만 추천한다.`]
+      : []),
     '아래 상품 목록(번호|이름|가격|가격대)에 있는 상품만 추천한다. 목록에 없는 상품은 절대 지어내지 않는다.',
     list,
     '관심사, 요즘 필요한 것이나 갖고 싶던 것을 짧게 한 번에 하나씩 물어본다. 질문은 다정한 존댓말 한 문장, 60자 이내.',

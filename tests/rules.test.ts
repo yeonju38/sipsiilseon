@@ -4,6 +4,7 @@ import {
   achievementRate, addDays, adminStats, filterAdminOrders, groupByHost, cartSummary, clampQty, validateCart, amountLabel, checkPhrase, computeOrder, fallbackPhrase, hasKeyDeep,
   toPublicView, validateAddress, validateAmount, validateFunding, validateLoginId, loginIdToEmail, parseShareCode, adminLoginWait, recordAdminFail, ADMIN_LOGIN_WINDOW_MS,
   validateChat, mustRecommend, checkRecommendation, ruleRecommend, CHAT_MSG_MAX, CHAT_MAX_TURNS,
+  priceRangeFromTexts, productsInRange,
 } from '@/lib/rules';
 
 const funding = { product_name: '이북리더기', price: 150000, image_url: null, deadline: '2026-10-30', status: '진행중' as const, share_id: 'abc' };
@@ -279,5 +280,38 @@ describe('선물 추천 챗봇', () => {
   it('규칙 기반 추천: 키워드가 없으면 예산대 인기순, 예산 상관없음이면 인기순', () => {
     expect(ruleRecommend(products, '4만원대', ['잘 모르겠어']).map((x) => x.id)).toEqual([3, 4, 5]);
     expect(ruleRecommend(products, '상관없음', ['몰라']).map((x) => x.id)).toEqual([1, 2, 3]);
+  });
+
+  // 2026-10-15: "10만원대로 추천해줘"라고 했는데 50만원대 다이슨이 추천된 문제
+  it('채팅에 적은 금액대를 가격 범위로 읽는다 (마지막 말 기준)', () => {
+    expect(priceRangeFromTexts(['10만원대로 추천해줘'])).toEqual({ min: 100000, max: 199999 });
+    expect(priceRangeFromTexts(['5만 원대'])).toEqual({ min: 50000, max: 59999 });
+    expect(priceRangeFromTexts(['예산은 6~9만원대로 생각해요'])).toEqual({ min: 60000, max: 99999 });
+    expect(priceRangeFromTexts(['20만원대'])).toEqual({ min: 200000, max: 299999 });
+    expect(priceRangeFromTexts(['100만원대'])).toEqual({ min: 1000000, max: 1999999 });
+    expect(priceRangeFromTexts(['예산은 10만원대 이상으로 생각해요'])).toEqual({ min: 100000, max: null });
+    expect(priceRangeFromTexts(['예산은 10만원대 이상으로 생각해요', '향 좋은 거', '10만원대로 추천해줘'])).toEqual({ min: 100000, max: 199999 });
+    expect(priceRangeFromTexts(['예산은 상관없어요', '아무거나'])).toBeNull();
+  });
+  it('금액대 안의 상품이 3개 이상일 때만 그 안에서 고른다', () => {
+    const many = [
+      { id: 33, price: 117000 }, { id: 34, price: 474050 }, { id: 35, price: 539100 },
+      { id: 36, price: 105000 }, { id: 37, price: 158000 }, { id: 38, price: 416550 },
+    ];
+    expect(productsInRange(many, { min: 100000, max: 199999 })?.map((p) => p.id)).toEqual([33, 36, 37]);
+    expect(productsInRange(many, { min: 400000, max: 499999 })).toBeNull(); // 2개뿐
+    expect(productsInRange(many, null)).toBeNull();
+  });
+  it('AI 추천: 말한 금액대 밖의 상품이 있으면 실패', () => {
+    const rec = (a: number, b: number, c: number) =>
+      JSON.stringify({ type: 'recommend', items: [{ id: a, reason: 'a' }, { id: b, reason: 'b' }, { id: c, reason: 'c' }] });
+    expect(checkRecommendation(rec(3, 4, 5), ids, false, [3, 4, 5]).ok).toBe(true);
+    expect(checkRecommendation(rec(3, 4, 6), ids, false, [3, 4, 5]).ok).toBe(false);
+    expect(checkRecommendation(rec(3, 4, 6), ids, false, null).ok).toBe(true);
+  });
+  it('규칙 기반 추천: 채팅에 적은 금액대 안에서 고른다', () => {
+    // 4만원대 상품은 3개(3·4·5), 향 키워드는 1만원대(1)에도 맞지만 범위 밖이라 빠진다
+    const r = ruleRecommend(products, '1만원대', ['향 좋은 거', '4만원대로 보여줘']).map((x) => x.id);
+    expect(r).toEqual([4, 3, 5]);
   });
 });
