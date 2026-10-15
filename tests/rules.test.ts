@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   achievementRate, addDays, adminStats, filterAdminOrders, groupByHost, cartSummary, clampQty, validateCart, amountLabel, checkPhrase, computeOrder, fallbackPhrase, hasKeyDeep,
-  toPublicView, validateAddress, validateAmount, validateFunding, validateLoginId, loginIdToEmail, parseShareCode,
+  toPublicView, validateAddress, validateAmount, validateFunding, validateLoginId, loginIdToEmail, parseShareCode, adminLoginWait, recordAdminFail, ADMIN_LOGIN_WINDOW_MS,
 } from '@/lib/rules';
 
 const funding = { product_name: '이북리더기', price: 150000, image_url: null, deadline: '2026-10-30', status: '진행중' as const, share_id: 'abc' };
@@ -91,6 +91,22 @@ describe('주최자 아이디: 영문 소문자+숫자 4~20자', () => {
     expect(validateLoginId('yeonju02')).toBeNull();
     expect(validateLoginId(' YeonJu02 ')).toBeNull();
     expect(loginIdToEmail(' YeonJu02 ')).toBe('yeonju02@sipsiilseon.app');
+  });
+});
+
+describe('관리자 로그인 시도 제한: 10분 안에 5번 틀리면 막기', () => {
+  it('4번까지는 막지 않고, 5번째 실패부터 막는다', () => {
+    let a; const t0 = 1_000_000;
+    for (let i = 0; i < 4; i++) a = recordAdminFail(a, t0 + i * 1000);
+    expect(adminLoginWait(a, t0 + 5000)).toBe(0);
+    a = recordAdminFail(a, t0 + 5000);
+    expect(adminLoginWait(a, t0 + 6000)).toBeGreaterThan(0);
+  });
+  it('첫 실패부터 10분이 지나면 다시 시도할 수 있고, 실패 횟수도 새로 센다', () => {
+    let a; const t0 = 1_000_000;
+    for (let i = 0; i < 5; i++) a = recordAdminFail(a, t0);
+    expect(adminLoginWait(a, t0 + ADMIN_LOGIN_WINDOW_MS)).toBe(0);
+    expect(recordAdminFail(a, t0 + ADMIN_LOGIN_WINDOW_MS).fails).toBe(1);
   });
 });
 

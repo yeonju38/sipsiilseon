@@ -104,6 +104,22 @@ export function validateLoginId(raw: string): string | null {
 }
 export const loginIdToEmail = (raw: string) => `${normalizeLoginId(raw)}@${LOGIN_ID_DOMAIN}`;
 
+/* ---------- 관리자 로그인 시도 제한 ---------- */
+// 같은 곳(IP)에서 10분 안에 5번 틀리면, 첫 실패부터 10분이 지날 때까지 막는다 (비밀번호 마구 대입 방지)
+export const ADMIN_LOGIN_MAX_FAILS = 5;
+export const ADMIN_LOGIN_WINDOW_MS = 10 * 60 * 1000;
+export type LoginAttempt = { fails: number; since: number };
+// 막혀 있으면 남은 시간(ms), 아니면 0
+export function adminLoginWait(a: LoginAttempt | undefined, now: number): number {
+  if (!a || now - a.since >= ADMIN_LOGIN_WINDOW_MS) return 0;
+  return a.fails >= ADMIN_LOGIN_MAX_FAILS ? ADMIN_LOGIN_WINDOW_MS - (now - a.since) : 0;
+}
+// 실패 1번 기록 (10분이 지났으면 새로 셈)
+export function recordAdminFail(a: LoginAttempt | undefined, now: number): LoginAttempt {
+  if (!a || now - a.since >= ADMIN_LOGIN_WINDOW_MS) return { fails: 1, since: now };
+  return { fails: a.fails + 1, since: a.since };
+}
+
 /* ---------- 첫 화면: 공유 링크·코드 입력 ---------- */
 // 공유 ID는 8자리(영문 대소문자·숫자·-·_). 링크 전체를 붙여넣어도 /f/ 뒤의 8자리만 꺼낸다
 export function parseShareCode(raw: string): string | null {
