@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   achievementRate, addDays, adminStats, filterAdminOrders, groupByHost, cartSummary, clampQty, validateCart, amountLabel, checkPhrase, computeOrder, fallbackPhrase, hasKeyDeep,
   toPublicView, validateAddress, validateAmount, validateFunding, validateLoginId, loginIdToEmail, parseShareCode, adminLoginWait, recordAdminFail, ADMIN_LOGIN_WINDOW_MS,
+  validateChat, mustRecommend, checkRecommendation, ruleRecommend, CHAT_MSG_MAX, CHAT_MAX_TURNS,
 } from '@/lib/rules';
 
 const funding = { product_name: '이북리더기', price: 150000, image_url: null, deadline: '2026-10-30', status: '진행중' as const, share_id: 'abc' };
@@ -213,5 +214,70 @@ describe('관리자 주문 나눠 보기', () => {
   });
   it('주최자별로 묶는다', () => {
     expect(groupByHost(os).map(([h, l]) => [h, l.length])).toEqual([['연주', 2], ['민수', 1], ['지아', 1]]);
+  });
+});
+
+describe('선물 추천 챗봇', () => {
+  const u = (text: string) => ({ role: 'user', text });
+  const m = (text: string) => ({ role: 'model', text });
+  const products = [
+    { id: 1, name: '탬버린즈 미니 퍼퓸 핸드크림', price: 18500, band: '1만원대' },
+    { id: 2, name: '널담 뚱카롱 8구', price: 13500, band: '1만원대' },
+    { id: 3, name: '스탠리 퀜처 텀블러 887ml', price: 44100, band: '4만원대' },
+    { id: 4, name: '이솝 핸드 밤', price: 42000, band: '4만원대' },
+    { id: 5, name: '조선호텔 애플망고 케이크', price: 42000, band: '4만원대' },
+    { id: 6, name: '이북리더기', price: 150000, band: '10만원대 이상' },
+  ];
+  const ids = products.map((p) => p.id);
+
+  it('대화는 사용자로 시작·끝나고 번갈아 와야 한다', () => {
+    expect(validateChat([u('예산: 4만원대')]).error).toBeNull();
+    expect(validateChat([u('a'), m('b'), u('c')]).error).toBeNull();
+    expect(validateChat([]).error).not.toBeNull();
+    expect(validateChat([m('b')]).error).not.toBeNull();
+    expect(validateChat([u('a'), u('b')]).error).not.toBeNull();
+    expect(validateChat([u('a'), m('b')]).error).not.toBeNull();
+    expect(validateChat([u('  ')]).error).not.toBeNull();
+  });
+  it('메시지 글자 수와 대화 횟수를 제한한다', () => {
+    expect(validateChat([u('가'.repeat(CHAT_MSG_MAX))]).error).toBeNull();
+    expect(validateChat([u('가'.repeat(CHAT_MSG_MAX + 1))]).error).not.toBeNull();
+    const many = (n: number) => Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? m('질문') : u('답')));
+    expect(validateChat(many(CHAT_MAX_TURNS)).error).toBeNull();
+    expect(validateChat(many(CHAT_MAX_TURNS + 1)).error).not.toBeNull();
+  });
+  it('사용자가 3번 말하면 반드시 추천할 차례다', () => {
+    expect(mustRecommend([u('a'), m('b'), u('c')] as never)).toBe(false);
+    expect(mustRecommend([u('a'), m('b'), u('c'), m('d'), u('e')] as never)).toBe(true);
+  });
+  it('AI 추천: 목록 안의 서로 다른 상품 3개 + 이유면 통과', () => {
+    const t = JSON.stringify({ type: 'recommend', items: [{ id: 1, reason: '향' }, { id: 3, reason: '커피' }, { id: 6, reason: '책' }] });
+    const r = checkRecommendation(t, ids, false);
+    expect(r.ok).toBe(true);
+  });
+  it('AI 추천: 지어낸 상품·중복·개수 오류·JSON 아님은 실패', () => {
+    const rec = (items: unknown[]) => JSON.stringify({ type: 'recommend', items });
+    expect(checkRecommendation(rec([{ id: 1, reason: 'a' }, { id: 99, reason: 'b' }, { id: 3, reason: 'c' }]), ids, false).ok).toBe(false);
+    expect(checkRecommendation(rec([{ id: 1, reason: 'a' }, { id: 1, reason: 'b' }, { id: 3, reason: 'c' }]), ids, false).ok).toBe(false);
+    expect(checkRecommendation(rec([{ id: 1, reason: 'a' }, { id: 3, reason: 'c' }]), ids, false).ok).toBe(false);
+    expect(checkRecommendation(rec([{ id: 1, reason: '' }, { id: 2, reason: 'b' }, { id: 3, reason: 'c' }]), ids, false).ok).toBe(false);
+    expect(checkRecommendation('추천합니다: 이북리더기', ids, false).ok).toBe(false);
+  });
+  it('AI 질문: 추천할 차례에 질문하면 실패', () => {
+    const q = JSON.stringify({ type: 'ask', text: '요즘 관심사가 뭐예요?' });
+    expect(checkRecommendation(q, ids, false).ok).toBe(true);
+    expect(checkRecommendation(q, ids, true).ok).toBe(false);
+  });
+  it('규칙 기반 추천: 관심사 키워드가 맞는 상품을 먼저, 그다음 예산에 가까운 상품', () => {
+    const r = ruleRecommend(products, '4만원대', ['향 좋은 거']);
+    expect(r).toHaveLength(3);
+    expect(r[0].id).toBe(4); // 4만원대 + 향 (이솝 핸드 밤)
+    expect(r[1].id).toBe(1); // 향 (1만원대)
+    expect(r[2].id).toBe(3); // 4만원대 인기순
+    expect(new Set(r.map((x) => x.id)).size).toBe(3);
+  });
+  it('규칙 기반 추천: 키워드가 없으면 예산대 인기순, 예산 상관없음이면 인기순', () => {
+    expect(ruleRecommend(products, '4만원대', ['잘 모르겠어']).map((x) => x.id)).toEqual([3, 4, 5]);
+    expect(ruleRecommend(products, '상관없음', ['몰라']).map((x) => x.id)).toEqual([1, 2, 3]);
   });
 });

@@ -279,6 +279,32 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 .sheet{max-width:430px}
 .page-spacer{height:24px}
 
+/* AI 선물 추천 대화창 */
+.chat{display:flex;flex-direction:column;max-height:min(82vh,680px)}
+.chat-head{display:flex;align-items:center;justify-content:space-between}
+.chat-head h3{margin:0}
+.chat-note{margin:6px 2px 10px}
+.chat-log{flex:1;min-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 0 12px}
+.bub{max-width:85%;padding:10px 13px;border-radius:18px;font-size:15px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.bub.ai{align-self:flex-start;background:var(--color-chip);color:var(--ink);border-bottom-left-radius:6px}
+.bub.me{align-self:flex-end;background:var(--color-tint);color:var(--color-on-tint);border-bottom-right-radius:6px}
+.rec-list{display:flex;flex-direction:column;gap:8px}
+.rec{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;background:var(--color-surface);border:1px solid var(--color-line)}
+.rec-ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:26px;background:var(--color-chip)}
+.rec-tx{flex:1;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+/* 대화창 안 예산 버튼은 옆으로 넘기지 않고 줄바꿈해서 한눈에 보이게 */
+.chat .chips{flex-wrap:wrap;overflow:visible;margin:0;padding:2px 0 4px}
+.pick-tx small{word-break:keep-all}
+.rec-tx b{display:block;font-size:15px;line-height:1.35}
+.rec-tx span{display:block;font-size:13px;font-weight:700;color:var(--color-accent-ink);margin-top:1px}
+.rec-tx small{display:block;font-size:13px;color:var(--ink2);line-height:1.4;margin-top:3px}
+.rec-go{flex:none;height:34px;padding:0 11px;border-radius:999px;font-size:13px;font-weight:700;color:var(--color-on-primary);background:var(--color-primary)}
+.chat-in{display:flex;gap:8px}
+.chat-in .inp{flex:1;min-width:0}
+.chat-send{flex:none;width:68px;height:50px;border-radius:15px;font-size:15px;font-weight:700;color:var(--color-on-primary);background:var(--color-primary)}
+.chat-send[disabled]{opacity:.42}
+.chat-foot{display:flex;align-items:center;justify-content:space-between;min-height:34px;margin-top:4px}
+
 /* 장바구니 */
 .add-chip{min-width:62px;justify-content:center}
 .x-btn{flex:none;width:32px;height:32px;border-radius:50%;font-size:14px;color:var(--ink2);background:var(--color-chip)}

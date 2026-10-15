@@ -284,5 +284,110 @@ export function amountTone(amount: number): string {
   return '크게';
 }
 
+/* ---------- 선물 추천 챗봇 ---------- */
+export const CHAT_MSG_MAX = 100; // 사용자 메시지 1개 글자 수
+export const CHAT_MAX_TURNS = 6; // 사용자가 보낼 수 있는 메시지 수 (예산 버튼 포함)
+export const CHAT_ASK_TURNS = 3; // 이 횟수부터는 질문하지 말고 반드시 추천
+export const BUDGET_ANY = '상관없음';
+export const BUDGETS = [...BANDS, BUDGET_ANY] as const;
+const CHAT_MODEL_MAX = 300; // 화면에서 다시 보내 주는 AI 답의 글자 수
+const REASON_MAX = 60;
+
+export type ChatTurn = { role: 'user' | 'model'; text: string };
+export type RecProduct = { id: number; name: string; price: number; band: string };
+export type RecItem = { id: number; reason: string };
+
+/** 화면이 보낸 대화 기록 검사: 사용자로 시작·끝, 번갈아, 글자 수·횟수 제한 */
+export function validateChat(raw: unknown): { turns: ChatTurn[]; error: string | null } {
+  const bad = (error: string) => ({ turns: [], error });
+  if (!Array.isArray(raw) || raw.length === 0) return bad('대화 내용이 없어요');
+  const turns: ChatTurn[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const t = raw[i] as { role?: unknown; text?: unknown };
+    const role = i % 2 === 0 ? 'user' : 'model';
+    if (t?.role !== role || typeof t.text !== 'string') return bad('대화 형식이 올바르지 않아요');
+    const text = t.text.trim();
+    if (!text) return bad('메시지를 입력해 주세요');
+    if (role === 'user' && text.length > CHAT_MSG_MAX) return bad(`메시지는 ${CHAT_MSG_MAX}자까지 쓸 수 있어요`);
+    if (role === 'model' && text.length > CHAT_MODEL_MAX) return bad('대화 형식이 올바르지 않아요');
+    turns.push({ role, text });
+  }
+  if (turns[turns.length - 1].role !== 'user') return bad('대화 형식이 올바르지 않아요');
+  if (userTurnCount(turns) > CHAT_MAX_TURNS) return bad(`대화는 ${CHAT_MAX_TURNS}번까지예요. 처음부터 다시 해 주세요`);
+  return { turns, error: null };
+}
+export const userTurnCount = (turns: ChatTurn[]) => turns.filter((t) => t.role === 'user').length;
+/** 사용자가 3번 이상 말했으면 더 묻지 말고 추천한다 */
+export const mustRecommend = (turns: ChatTurn[]) => userTurnCount(turns) >= CHAT_ASK_TURNS;
+
+export type RecAnswer = { type: 'ask'; text: string } | { type: 'recommend'; items: RecItem[] };
+
+/** AI 답(JSON) 검사: 질문이거나, 목록 안의 서로 다른 상품 3개 + 이유 */
+export function checkRecommendation(
+  text: string,
+  productIds: number[],
+  forceRecommend: boolean,
+): { ok: true; answer: RecAnswer } | { ok: false; reasons: string[] } {
+  let d: { type?: unknown; text?: unknown; items?: unknown };
+  try {
+    d = JSON.parse(text);
+  } catch {
+    return { ok: false, reasons: ['JSON 아님'] };
+  }
+  if (d?.type === 'ask') {
+    if (forceRecommend) return { ok: false, reasons: ['추천해야 할 차례에 질문함'] };
+    const q = typeof d.text === 'string' ? d.text.trim() : '';
+    if (!q) return { ok: false, reasons: ['빈 질문'] };
+    if (q.length > 120) return { ok: false, reasons: [`질문이 너무 김(${q.length}자)`] };
+    return { ok: true, answer: { type: 'ask', text: q } };
+  }
+  if (d?.type !== 'recommend' || !Array.isArray(d.items)) return { ok: false, reasons: ['형식 오류'] };
+  const reasons: string[] = [];
+  const items: RecItem[] = [];
+  for (const x of d.items as { id?: unknown; reason?: unknown }[]) {
+    const id = Number(x?.id);
+    const reason = typeof x?.reason === 'string' ? x.reason.trim() : '';
+    if (!productIds.includes(id)) reasons.push(`목록에 없는 상품(${String(x?.id)})`);
+    else if (items.some((it) => it.id === id)) reasons.push('같은 상품 중복');
+    if (!reason) reasons.push('이유 없음');
+    else if (reason.length > REASON_MAX) reasons.push(`이유가 너무 김(${reason.length}자)`);
+    items.push({ id, reason });
+  }
+  if (items.length !== 3) reasons.push(`추천 개수 ${items.length}개`);
+  if (reasons.length) return { ok: false, reasons };
+  return { ok: true, answer: { type: 'recommend', items } };
+}
+
+// 규칙 기반 추천에 쓰는 관심사 키워드 (words: 사용자가 쓴 말, match: 상품명에 들어간 말)
+const INTERESTS = [
+  { words: ['향', '퍼퓸', '냄새', '미스트', '핸드크림'], match: ['퍼퓸', '핸드크림', '사쉐', '미스트', '핸드 밤'], reason: '좋은 향을 좋아한다고 해서 골랐어요' },
+  { words: ['화장', '메이크업', '립', '뷰티', '꾸미'], match: ['립', '브러쉬', '글로스'], reason: '꾸미는 걸 좋아한다고 해서 골랐어요' },
+  { words: ['먹', '음식', '디저트', '달달', '단 거', '케이크', '간식', '고기', '과일'], match: ['케이크', '뚱카롱', '과일', '한우', '구이', '뚝심', '아이스크림'], reason: '맛있는 걸 좋아한다고 해서 골랐어요' },
+  { words: ['건강', '피곤', '영양', '운동', '비타민', '면역'], match: ['비타민', '오쏘몰', '정관장'], reason: '건강을 챙기고 싶다고 해서 골랐어요' },
+  { words: ['커피', '카페', '음료', '텀블러'], match: ['텀블러', '네스프레소'], reason: '커피·음료를 즐긴다고 해서 골랐어요' },
+  { words: ['귀여', '캐릭터', '인형', '잠', '휴식', '쉬고', '추위'], match: ['먼작귀', '가나디', '쿠션', '워머'], reason: '귀엽고 포근한 걸 좋아한다고 해서 골랐어요' },
+  { words: ['책', '독서', '읽'], match: ['이북리더기'], reason: '책 읽기를 좋아한다고 해서 골랐어요' },
+  { words: ['머리', '헤어', '드라이'], match: ['에어랩', '헤어'], reason: '머리 손질에 관심이 있다고 해서 골랐어요' },
+];
+
+/** AI가 안 될 때 쓰는 규칙 기반 추천: 관심사 키워드 점수 + 예산에 가까운 순 */
+export function ruleRecommend(products: RecProduct[], budget: string, userTexts: string[]): RecItem[] {
+  const said = userTexts.join(' ');
+  const hits = INTERESTS.filter((g) => g.words.some((w) => said.includes(w)));
+  const budgetIdx = (BANDS as readonly string[]).indexOf(budget); // -1이면 예산 상관없음
+  const scored = products.map((p, order) => {
+    const hit = hits.find((g) => g.match.some((m) => p.name.includes(m)));
+    const bandIdx = (BANDS as readonly string[]).indexOf(p.band);
+    const gap = budgetIdx < 0 ? 0 : Math.abs(bandIdx - budgetIdx);
+    return { p, order, hit, gap };
+  });
+  // 1순위: 관심사가 맞는 상품, 2순위: 예산에 가까운 상품, 3순위: 원래 순서(인기순)
+  scored.sort((a, b) => Number(!!b.hit) - Number(!!a.hit) || a.gap - b.gap || a.order - b.order);
+  return scored.slice(0, 3).map((s) => ({
+    id: s.p.id,
+    reason: s.hit ? s.hit.reason : budgetIdx >= 0 ? `${budget} 예산에 맞는 인기 선물이에요` : '많이 주고받는 인기 선물이에요',
+  }));
+}
+
 export const won = (n: number) => n.toLocaleString('ko-KR') + '원';
 export const pts = (n: number) => n.toLocaleString('ko-KR') + 'P';

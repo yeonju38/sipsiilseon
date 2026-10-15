@@ -1,9 +1,10 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { addDays, kstToday, validateFunding } from '@/lib/rules';
 import { api } from '@/lib/api-client';
 import { Busy, Field, TopBar, onEnter } from './ui';
+import GiftChat from './GiftChat';
 
 // 1단계: 펀딩 개설 화면
 export default function NewFundingForm() {
@@ -14,6 +15,16 @@ export default function NewFundingForm() {
   const [preview, setPreview] = useState<string | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [chat, setChat] = useState(false);
+  // Sheet가 Esc 이벤트를 다시 등록하지 않도록 같은 함수를 계속 쓴다
+  const closeChat = useCallback(() => setChat(false), []);
+
+  // AI 추천에서 고른 상품의 이름·가격을 칸에 채운다
+  function pick(name: string, price: number) {
+    setF({ ...f, productName: name, price: String(price) });
+    setErr({ ...err, productName: '', price: '' });
+    setChat(false);
+  }
 
   // 칸에 입력하면 그 칸의 에러 문구는 바로 지운다 (예전에는 '펀딩 열기'를 다시 눌러야 지워졌음)
   function setField(key: 'productName' | 'price' | 'deadline', value: string) {
@@ -43,7 +54,13 @@ export default function NewFundingForm() {
       <TopBar title="펀딩 열기" back="/mypage" />
       <div className="pad">
         <p className="sub" style={{ marginTop: 6 }}>생일에 받고 싶은 선물 하나를 적어 주세요.</p>
-        <div className="glass card stack" style={{ marginTop: 16 }}>
+        {/* 뭘 받고 싶은지 모를 때: AI 추천 대화창을 연다 */}
+        <button className="glass card pick" style={{ marginTop: 16 }} onClick={() => setChat(true)}>
+          <span className="pick-ic">🎁</span>
+          <span className="pick-tx"><b>AI에게 선물 추천받기</b><small>뭘 받고 싶은지 모르겠다면 골라 드려요</small></span>
+          <span className="pick-go">›</span>
+        </button>
+        <div className="glass card stack" style={{ marginTop: 12 }}>
           <Field label="상품명" required error={err.productName}>
             <input className={`inp ${err.productName ? 'bad' : ''}`} value={f.productName} onChange={(e) => setField('productName', e.target.value)} {...onEnter(submit)} placeholder="상품명을 입력해 주세요" />
           </Field>
@@ -65,6 +82,7 @@ export default function NewFundingForm() {
         <div style={{ marginTop: 20 }}><button className="btn btn-y" onClick={submit}>펀딩 열기</button></div>
       </div>
       {busy && <Busy text="펀딩을 여는 중" />}
+      {chat && <GiftChat onClose={closeChat} onPick={pick} />}
     </>
   );
 }
