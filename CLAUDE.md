@@ -18,7 +18,7 @@
 - Next.js 15 (App Router) + Supabase(DB, Auth, Storage, Realtime Broadcast) + Vercel
 - DB는 RLS를 켜고 정책을 두지 않는다. 브라우저는 DB를 직접 읽지 못하고, 모든 읽기·쓰기는
   `app/api/*` 서버 라우트에서 `lib/supabase/admin.ts`(service role)로 한다.
-- 비밀 값(SUPABASE_SERVICE_ROLE_KEY, ADMIN_PASSWORD, ANTHROPIC_API_KEY)은 서버 환경변수에만 둔다.
+- 비밀 값(SUPABASE_SERVICE_ROLE_KEY, ADMIN_PASSWORD, GEMINI_API_KEY)은 서버 환경변수에만 둔다.
   `NEXT_PUBLIC_` 접두사를 붙이지 않는다.
 
 ## 실행 명령어
@@ -55,8 +55,9 @@
 - 금액 숫자는 문구에 넣지 않는다. AI에도 금액 숫자 대신 말로 된 금액대만 넘긴다.
 - 생성 → 검사(금액 숫자, 40자 초과, 이름·상품명 누락) → 실패 시 재생성
 - 3초 또는 3회를 넘으면 기본 문구 10개 중 랜덤 사용
-- 배포 사이트에는 ANTHROPIC_API_KEY를 넣지 않기로 했다(2026-10-15, 데모라 결제 안 함). 그래서 지금은 항상 기본 문구 10개 중 랜덤.
-  서비스 루프 코드(`lib/ai.ts`)는 그대로 두어, 키만 넣으면 바로 AI 문구가 동작한다
+- 앱 안의 AI는 **Google Gemini API(무료 등급)**로 통일한다(2026-10-15 결정, Anthropic API는 결제 문제로 쓰지 않음).
+  키 `GEMINI_API_KEY`, 모델 `GEMINI_MODEL`(기본 `gemini-3.5-flash`). 인증서 문구와 선물 추천 챗봇이 같은 키를 쓴다.
+  `lib/ai.ts`는 아직 Claude 호출 코드라 Gemini로 바꿔야 한다(`docs/HANDOFF.md` 5번)
 
 ## 작업 방식
 - 한 번에 기능 하나만 고친다. 고친 뒤 `npm test`와 `npm run build`가 통과해야 한다.
