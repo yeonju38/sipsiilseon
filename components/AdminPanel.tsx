@@ -67,7 +67,7 @@ export default function AdminPanel({ initialAuthed }: { initialAuthed: boolean }
             </div>
             <div className="glass card" style={{ marginTop: 10 }}>
               <div className="muted" style={{ marginBottom: 8 }}>주문 상태별</div>
-              {ORDER_STATUSES.filter((s) => s !== '배송지대기' || stats.ordersByStatus[s] > 0).map((s) => {
+              {ORDER_STATUSES.map((s) => {
                 const n = stats.ordersByStatus[s], max = Math.max(1, ...Object.values(stats.ordersByStatus));
                 return <div key={s} className="sbar"><span>{s}</span><i><em style={{ width: `${(n / max) * 100}%` }} /></i><b>{n}</b></div>;
               })}
@@ -77,7 +77,7 @@ export default function AdminPanel({ initialAuthed }: { initialAuthed: boolean }
         <div className="sec"><div className="sec-h"><h2>주문 관리</h2><small>전체 이용자</small></div>
           <p className="muted" style={{ margin: '-4px 4px 10px' }}>대리구매 후 상태를 바꾸면 주최자 화면에 반영돼요.</p>
           {orders && orders.length > 0 && (<>
-            <div className="chips">{['전체', ...ORDER_STATUSES.filter((s) => s !== '배송지대기' || orders.some((o) => o.status === s))].map((t) => (
+            <div className="chips">{['전체', ...ORDER_STATUSES].map((t) => (
               <button key={t} className={`chip ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)}>{t} {t === '전체' ? orders.length : orders.filter((o) => o.status === t).length}</button>))}</div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input className="inp" style={{ height: 44, flex: 1 }} type="search" value={query} placeholder="주문번호·주최자·받는 사람·상품명" onChange={(e) => setQuery(e.target.value)} />
@@ -98,8 +98,7 @@ export default function AdminPanel({ initialAuthed }: { initialAuthed: boolean }
                 <div className="muted" style={{ margin: 0 }}>합계 {won(o.total_price)} · 포인트 {pts(o.point_used)}{o.extra_paid ? ` · 추가 ${won(o.extra_paid)}` : ''}</div>
                 <div className="muted" style={{ margin: 0 }}>{o.recipient ? <>받는 사람 {o.recipient} · {o.phone}<br />{o.address}</> : <b style={{ color: 'var(--danger)' }}>배송지 미입력</b>}</div>
                 <Field label="상태"><select className="inp" value={edit[o.id]?.status ?? o.status} onChange={(e) => setEdit({ ...edit, [o.id]: { ...edit[o.id], status: e.target.value } })}>
-                  {/* '배송지대기'는 그 상태인 예전 주문일 때만 보여준다 */}
-                  {ORDER_STATUSES.filter((s) => s !== '배송지대기' || o.status === s).map((s) => <option key={s}>{s}</option>)}</select></Field>
+                  {ORDER_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
                 <Field label="송장번호"><input className="inp" value={edit[o.id]?.tracking ?? ''} placeholder="배송중으로 바꿀 때 입력" onChange={(e) => setEdit({ ...edit, [o.id]: { ...edit[o.id], tracking: e.target.value } })} /></Field>
                 <button className="btn btn-y" style={{ height: 48 }} onClick={() => save(o.id)}>저장</button>
               </div>

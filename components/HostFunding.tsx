@@ -10,7 +10,7 @@ type Item = { id: string; name: string; emoji: string | null; price: number; qty
 type Order = { id: string; order_no: number; total_price: number; point_used: number; extra_paid: number; status: string; tracking: string | null;
   recipient: string | null; phone: string | null; address: string | null; order_items: Item[] };
 type Addr = { recipient: string; phone: string; address: string };
-type Data = { funding: Funding; total: number; rate: number; participations: Part[]; orders: Order[]; hostName: string; points: number; lastAddress: Addr | null };
+type Data = { funding: Funding; total: number; rate: number; participations: Part[]; orders: Order[]; hostName: string; points: number; fundingEarned: number; lastAddress: Addr | null };
 type Product = { id: number; name: string; price: number; band: string; emoji: string };
 type Pick = { id: number | 'target'; name: string; price: number; band: string; emoji: string; qty?: number };
 
@@ -144,7 +144,7 @@ export default function HostFunding({ id, justCreated, siteUrl }: { id: string; 
         <TopBar title="상품 고르기" onBack={() => setView('summary')} />
         <div className="pad">
           <div className="glass card" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div className="orb lg">P</div><div><div className="muted">사용할 수 있는 포인트</div><div className="big-num" style={{ fontSize: 28 }}>{pts(d.points)}</div></div>
+            <div className="orb lg">P</div><div><div className="muted">사용할 수 있는 포인트 (내 전체)</div><div className="big-num" style={{ fontSize: 28 }}>{pts(d.points)}</div></div>
           </div>
           <p className="muted" style={{ margin: '10px 4px 0' }}>마음에 드는 상품을 모두 담아 두고, 장바구니에서 한 번에 결제해요.</p>
           <div className="sec"><div className="sec-h"><h2>목표 상품</h2><small>처음 등록한 상품</small></div>
@@ -202,7 +202,11 @@ export default function HostFunding({ id, justCreated, siteUrl }: { id: string; 
 
         {closed && (
           <div className="glass card sec">
-            <div className="muted">선물 포인트</div><div className="big-num">{pts(d.points)}</div>
+            {/* 포인트는 주최자 계정 전체로 합쳐진다. 이 펀딩에서 적립한 양을 함께 보여 줘서 헷갈리지 않게 */}
+            <div className="muted">내 선물 포인트 (전체)</div><div className="big-num">{pts(d.points)}</div>
+            <div className="muted" style={{ marginTop: 2 }}>
+              이 펀딩에서 적립 {pts(d.fundingEarned)}{d.points > d.fundingEarned ? ' · 다른 펀딩 포인트와 합쳐서 쓸 수 있어요' : ''}
+            </div>
             <div className="steps">
               <div className="step done"><i />포인트 전환</div>
               <div className={`step ${hasOrder ? 'done' : ''}`}><i />상품 고르기</div>
@@ -215,7 +219,6 @@ export default function HostFunding({ id, justCreated, siteUrl }: { id: string; 
         {hasOrder && (
           <div className="sec"><div className="sec-h"><h2>주문</h2></div>
             {d.orders.slice().reverse().map((o) => {
-              // 예전 주문의 '배송지대기'는 단계 목록에 없어서 -1 → 아무 단계도 칠하지 않는다
               const idx = ORDER_STEPS.indexOf(o.status as (typeof ORDER_STEPS)[number]);
               const its = o.order_items.slice().sort((x, y) => x.sort - y.sort);
               return (

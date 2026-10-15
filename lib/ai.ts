@@ -14,6 +14,8 @@ async function askModel(c: PhraseCtx, signal: AbortSignal): Promise<string> {
     body: JSON.stringify({
       model: process.env.AI_MODEL || 'claude-haiku-5-5',
       max_tokens: 100,
+      // Haiku 5.5는 '생각'이 기본으로 켜져 있어 100토큰·3초 안에 문구가 안 나올 수 있다. 짧은 문구라 생각을 끈다
+      thinking: { type: 'disabled' },
       system:
         '생일 펀딩 앱의 "주주 인증서"에 들어갈 재치 있는 한국어 문구를 1개만 만든다. ' +
         '40자 이내, 숫자와 금액은 절대 쓰지 않는다, 참여자 이름이나 상품명을 반드시 넣는다, 따옴표 없이 문구만 출력한다.',

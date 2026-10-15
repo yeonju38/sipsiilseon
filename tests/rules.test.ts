@@ -109,8 +109,9 @@ describe('첫 화면: 공유 링크·코드로 참여 화면 찾기', () => {
 });
 
 describe('참여 버튼 문구', () => {
-  it('이북리더기는 기획서 예시 문구', () => {
-    expect(amountLabel(10000, '이북리더기')).toBe('1만원으로 이북리더기 전원 버튼 사기');
+  it('상품과 상관없이 같은 문구', () => {
+    expect(amountLabel(10000, '이북리더기')).toBe('1만원으로 이북리더기 리본 달아주기');
+    expect(amountLabel(10000, '에어팟 프로 2')).toBe('1만원으로 에어팟 프로 2 리본 달아주기');
     expect(amountLabel(50000, '이북리더기')).toBe('5만원으로 이북리더기 주주 되기');
   });
 });
@@ -169,7 +170,7 @@ describe('관리자 통계', () => {
       certificates: 2,
     });
     expect(s).toMatchObject({ fundings: 2, open: 1, closed: 1, avgRate: 75, achieved: 1, participations: 3, certificates: 2, orders: 3 });
-    expect(s.ordersByStatus).toEqual({ 배송지대기: 0, 접수: 2, 주문완료: 0, 배송중: 1, 배송완료: 0 });
+    expect(s.ordersByStatus).toEqual({ 접수: 2, 주문완료: 0, 배송중: 1, 배송완료: 0 });
     expect(hasKeyDeep(s, ['amount', 'total'])).toBe(false);
   });
   it('펀딩이 없으면 0', () => {

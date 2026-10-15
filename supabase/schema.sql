@@ -78,10 +78,13 @@ create table if not exists public.orders (
   phone text,
   address text,
   status text not null default '접수'
-    check (status in ('배송지대기', '접수', '주문완료', '배송중', '배송완료')),
+    check (status in ('접수', '주문완료', '배송중', '배송완료')),
   tracking text,
   created_at timestamptz not null default now()
 );
+-- 예전 스키마에 있던 '배송지대기' 상태를 없앤다 (이미 만든 DB에서 다시 실행해도 안전)
+alter table public.orders drop constraint if exists orders_status_check;
+alter table public.orders add constraint orders_status_check check (status in ('접수', '주문완료', '배송중', '배송완료'));
 
 -- 주문에 담긴 상품들
 create table if not exists public.order_items (

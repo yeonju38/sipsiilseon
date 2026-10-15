@@ -4,10 +4,10 @@ export const AMOUNT_MIN = 1000;
 export const AMOUNT_MAX = 100000;
 export const DEADLINE_MAX_DAYS = 30;
 export const PHRASE_MAX_LEN = 40;
-export const ORDER_STATUSES = ['배송지대기', '접수', '주문완료', '배송중', '배송완료'] as const;
+// 주문은 배송지를 같이 받아 바로 '접수'로 시작한다 ('배송지대기' 상태는 2026-10-15에 없앰)
+export const ORDER_STATUSES = ['접수', '주문완료', '배송중', '배송완료'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-// 화면에 보여줄 진행 단계. 새 주문은 배송지를 같이 받아 바로 '접수'라서 '배송지대기'는 뺀다 (DB 값으로는 남겨 둠)
-export const ORDER_STEPS = ORDER_STATUSES.filter((s) => s !== '배송지대기');
+export const ORDER_STEPS = ORDER_STATUSES;
 export const BANDS = ['1만원대', '2만원대', '3만원대', '4만원대', '5만원대', '6~9만원대', '10만원대 이상'] as const;
 
 export const DESIGNS = [
@@ -204,8 +204,8 @@ export function groupByHost<T extends { host_name: string }>(orders: T[]): [stri
 /* ---------- 참여 버튼 문구: {금액}으로 {상품명} {재치 문구} ---------- */
 export const AMOUNT_PRESETS = [10000, 30000, 50000] as const;
 export function amountLabel(amount: number, product: string): string {
-  if (amount === 10000)
-    return product.includes('이북리더기') ? `1만원으로 ${product} 전원 버튼 사기` : `1만원으로 ${product} 리본 달아주기`;
+  // 모든 상품에 같은 문구 (예전에는 이북리더기만 '전원 버튼 사기'로 달랐음)
+  if (amount === 10000) return `1만원으로 ${product} 리본 달아주기`;
   if (amount === 30000) return `3만원으로 ${product} 사준 사람 되기`;
   if (amount === 50000) return `5만원으로 ${product} 주주 되기`;
   return '직접 정하기';
