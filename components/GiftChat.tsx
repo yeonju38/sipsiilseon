@@ -5,10 +5,10 @@ import { api } from '@/lib/api-client';
 import { Sheet, onEnter } from './ui';
 
 type RecCard = { id: number; name: string; price: number; emoji: string; reason: string };
-type Msg = { role: 'user' | 'model'; text: string; items?: RecCard[]; rule?: boolean };
+type Msg = { role: 'user' | 'model'; text: string; items?: RecCard[]; rule?: boolean; note?: string | null };
 type Answer =
   | { type: 'ask'; text: string; source: 'ai' | 'rule' }
-  | { type: 'recommend'; items: RecCard[]; source: 'ai' | 'rule' };
+  | { type: 'recommend'; items: RecCard[]; source: 'ai' | 'rule'; note?: string | null };
 
 // 펀딩 열기 화면의 AI 선물 추천 대화창 (예산 버튼 → 질문 2~3개 → 샘플 상품 3개 추천)
 export default function GiftChat({ onPick, onClose }: { onPick: (name: string, price: number) => void; onClose: () => void }) {
@@ -49,7 +49,7 @@ export default function GiftChat({ onPick, onClose }: { onPick: (name: string, p
     else
       setMsgs([
         ...next,
-        { role: 'model', text: '추천: ' + a.items.map((x) => x.name).join(', '), items: a.items, rule: a.source === 'rule' },
+        { role: 'model', text: '추천: ' + a.items.map((x) => x.name).join(', '), items: a.items, rule: a.source === 'rule', note: a.note },
       ]);
   }
 
@@ -103,6 +103,8 @@ export default function GiftChat({ onPick, onClose }: { onPick: (name: string, p
             m.items ? (
               <div key={i} className="rec-list">
                 <div className="bub ai">이런 선물은 어떠세요?</div>
+                {/* 말한 금액대 상품이 없어 가까운 가격으로 골랐을 때 안내 */}
+                {m.note && <div className="muted">{m.note}</div>}
                 {m.items.map((it) => (
                   <div key={it.id} className="rec">
                     <div className="rec-ic">{it.emoji}</div>

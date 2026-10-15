@@ -4,7 +4,7 @@ import {
   achievementRate, addDays, adminStats, filterAdminOrders, groupByHost, cartSummary, clampQty, validateCart, amountLabel, checkPhrase, computeOrder, fallbackPhrase, hasKeyDeep,
   toPublicView, validateAddress, validateAmount, validateFunding, validateLoginId, loginIdToEmail, parseShareCode, adminLoginWait, recordAdminFail, ADMIN_LOGIN_WINDOW_MS,
   validateChat, mustRecommend, checkRecommendation, ruleRecommend, CHAT_MSG_MAX, CHAT_MAX_TURNS,
-  priceRangeFromTexts, productsInRange,
+  priceRangeFromTexts, pickByRange, nearPriceNote,
 } from '@/lib/rules';
 
 const funding = { product_name: '이북리더기', price: 150000, image_url: null, deadline: '2026-10-30', status: '진행중' as const, share_id: 'abc' };
@@ -284,23 +284,38 @@ describe('선물 추천 챗봇', () => {
 
   // 2026-10-15: "10만원대로 추천해줘"라고 했는데 50만원대 다이슨이 추천된 문제
   it('채팅에 적은 금액대를 가격 범위로 읽는다 (마지막 말 기준)', () => {
-    expect(priceRangeFromTexts(['10만원대로 추천해줘'])).toEqual({ min: 100000, max: 199999 });
-    expect(priceRangeFromTexts(['5만 원대'])).toEqual({ min: 50000, max: 59999 });
-    expect(priceRangeFromTexts(['예산은 6~9만원대로 생각해요'])).toEqual({ min: 60000, max: 99999 });
-    expect(priceRangeFromTexts(['20만원대'])).toEqual({ min: 200000, max: 299999 });
-    expect(priceRangeFromTexts(['100만원대'])).toEqual({ min: 1000000, max: 1999999 });
-    expect(priceRangeFromTexts(['예산은 10만원대 이상으로 생각해요'])).toEqual({ min: 100000, max: null });
-    expect(priceRangeFromTexts(['예산은 10만원대 이상으로 생각해요', '향 좋은 거', '10만원대로 추천해줘'])).toEqual({ min: 100000, max: 199999 });
-    expect(priceRangeFromTexts(['예산은 상관없어요', '아무거나'])).toBeNull();
+    const r = (t: string[]) => {
+      const x = priceRangeFromTexts(t);
+      return x && { min: x.min, max: x.max };
+    };
+    expect(r(['10만원대로 추천해줘'])).toEqual({ min: 100000, max: 199999 });
+    expect(r(['5만 원대'])).toEqual({ min: 50000, max: 59999 });
+    expect(r(['예산은 6~9만원대로 생각해요'])).toEqual({ min: 60000, max: 99999 });
+    expect(r(['20만원대'])).toEqual({ min: 200000, max: 299999 });
+    expect(r(['100만원대'])).toEqual({ min: 1000000, max: 1999999 });
+    expect(r(['예산은 10만원대 이상으로 생각해요'])).toEqual({ min: 100000, max: null });
+    expect(r(['예산은 10만원대 이상으로 생각해요', '향 좋은 거', '10만원대로 추천해줘'])).toEqual({ min: 100000, max: 199999 });
+    expect(r(['예산은 상관없어요', '아무거나'])).toBeNull();
+    // 화면 안내용 이름
+    expect(priceRangeFromTexts(['20만 원대로 보여줘'])?.label).toBe('20만원대');
+    expect(priceRangeFromTexts(['예산은 6~9만원대로'])?.label).toBe('6~9만원대');
+    expect(nearPriceNote(priceRangeFromTexts(['30만원대'])!)).toBe('30만원대 상품이 없어 가까운 가격으로 골랐어요');
   });
-  it('금액대 안의 상품이 3개 이상일 때만 그 안에서 고른다', () => {
+  it('금액대 상품이 3개 이상이면 그 안에서, 3개 미만이면 가격이 가장 가까운 3개를 고른다', () => {
     const many = [
       { id: 33, price: 117000 }, { id: 34, price: 474050 }, { id: 35, price: 539100 },
       { id: 36, price: 105000 }, { id: 37, price: 158000 }, { id: 38, price: 416550 },
     ];
-    expect(productsInRange(many, { min: 100000, max: 199999 })?.map((p) => p.id)).toEqual([33, 36, 37]);
-    expect(productsInRange(many, { min: 400000, max: 499999 })).toBeNull(); // 2개뿐
-    expect(productsInRange(many, null)).toBeNull();
+    const ids10 = pickByRange(many, priceRangeFromTexts(['10만원대']));
+    expect(ids10?.exact).toBe(true);
+    expect(ids10?.products.map((p) => p.id)).toEqual([33, 36, 37]);
+    // 20만원대(20만~29만 9,999원)는 0개 → 가까운 순: 158,000(4.2만 차이) · 117,000(8.3만) · 105,000(9.5만). 416,550은 11.7만 차이
+    const ids20 = pickByRange(many, priceRangeFromTexts(['20만원대']));
+    expect(ids20?.exact).toBe(false);
+    expect(ids20?.products.map((p) => p.id)).toEqual([37, 33, 36]);
+    // 30만원대(30만~39만 9,999원)는 0개 → 416,550(1.7만 차이) · 474,050(7.4만) · 539,100(13.9만). 158,000은 14.2만 차이
+    expect(pickByRange(many, priceRangeFromTexts(['30만원대']))?.products.map((p) => p.id)).toEqual([38, 34, 35]);
+    expect(pickByRange(many, null)).toBeNull();
   });
   it('AI 추천: 말한 금액대 밖의 상품이 있으면 실패', () => {
     const rec = (a: number, b: number, c: number) =>
@@ -308,6 +323,15 @@ describe('선물 추천 챗봇', () => {
     expect(checkRecommendation(rec(3, 4, 5), ids, false, [3, 4, 5]).ok).toBe(true);
     expect(checkRecommendation(rec(3, 4, 6), ids, false, [3, 4, 5]).ok).toBe(false);
     expect(checkRecommendation(rec(3, 4, 6), ids, false, null).ok).toBe(true);
+  });
+  it('AI 추천: 가까운 가격으로 골랐는데 이유에 "딱 맞는"·"○만원대" 같은 말을 쓰면 실패', () => {
+    const rec = (reason: string) =>
+      JSON.stringify({ type: 'recommend', items: [{ id: 3, reason }, { id: 4, reason: '향이 좋아요' }, { id: 5, reason: '달콤해요' }] });
+    expect(checkRecommendation(rec('30만원대 예산에 딱 맞는 선물이에요'), ids, false, [3, 4, 5], false).ok).toBe(false);
+    expect(checkRecommendation(rec('예산에 맞는 인기 선물이에요'), ids, false, [3, 4, 5], false).ok).toBe(false);
+    expect(checkRecommendation(rec('시원하게 오래가는 텀블러예요'), ids, false, [3, 4, 5], false).ok).toBe(true);
+    // 금액대 안에서 고른 경우(exact)에는 "예산에 맞는"이 맞는 말이라 통과
+    expect(checkRecommendation(rec('4만원대 예산에 딱 맞아요'), ids, false, [3, 4, 5], true).ok).toBe(true);
   });
   it('규칙 기반 추천: 채팅에 적은 금액대 안에서 고른다', () => {
     // 4만원대 상품은 3개(3·4·5), 향 키워드는 1만원대(1)에도 맞지만 범위 밖이라 빠진다

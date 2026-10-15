@@ -2,7 +2,7 @@ import { adminClient } from '@/lib/supabase/admin';
 import { currentUser } from '@/lib/supabase/server';
 import { askGemini } from '@/lib/gemini';
 import {
-  BUDGETS, checkRecommendation, mustRecommend, priceRangeFromTexts, productsInRange, ruleRecommend, validateChat, won,
+  BUDGETS, checkRecommendation, mustRecommend, nearPriceNote, pickByRange, priceRangeFromTexts, ruleRecommend, validateChat, won,
   type PriceRange, type RecAnswer, type RecItem, type RecProduct,
 } from '@/lib/rules';
 import { fail, ok } from '@/lib/http';
@@ -28,11 +28,14 @@ export async function POST(req: Request) {
   if (!products.length) return fail('상품 목록을 불러오지 못했어요', 500);
   const ids = products.map((p) => p.id);
   const force = mustRecommend(turns);
-  // 채팅에 "10만원대"처럼 금액대를 말했으면 그 안의 상품만 AI에게 보여 주고, 검사도 한다
+  // 채팅에 "10만원대"처럼 금액대를 말했으면 그 안의 상품만 AI에게 보여 주고, 검사도 한다.
+  // 그 금액대 상품이 3개 미만이면 가격이 가장 가까운 3개만 보여 주고 화면에 안내한다
   const said = turns.filter((t) => t.role === 'user').map((t) => t.text);
   const range = priceRangeFromTexts(said);
-  const inRange = productsInRange(products, range);
-  const rangeIds = inRange ? inRange.map((p) => p.id) : null;
+  const byRange = pickByRange(products, range);
+  const rangeIds = byRange ? byRange.products.map((p) => p.id) : null;
+  const exact = byRange?.exact ?? true;
+  const note = range && !exact ? nearPriceNote(range) : null;
 
   // 서비스 루프: 생성 → 검사 → 실패 시 재생성. 3회 또는 15초를 넘기면 규칙 기반 추천
   let answer: RecAnswer | null = null;
@@ -46,10 +49,10 @@ export async function POST(req: Request) {
           signal: controller.signal,
           maxTokens: 800,
           json: true,
-          system: systemPrompt(inRange ?? products, budget, force, inRange ? range : null),
+          system: systemPrompt(byRange?.products ?? products, budget, force, byRange ? range : null, exact),
           turns,
         });
-        const r = checkRecommendation(text, ids, force, rangeIds);
+        const r = checkRecommendation(text, ids, force, rangeIds, exact);
         log.push(`${i}회차 → ${r.ok ? '통과' : '실패: ' + r.reasons.join(', ')}`);
         if (r.ok) answer = r.answer;
       } catch (e) {
@@ -69,16 +72,22 @@ export async function POST(req: Request) {
     answer = { type: 'recommend', items: ruleRecommend(products, budget, said) };
   }
   if (answer.type === 'ask') return ok({ type: 'ask', text: answer.text, source, log });
-  return ok({ type: 'recommend', items: withProduct(answer.items, products), source, log });
+  return ok({ type: 'recommend', items: withProduct(answer.items, products), source, note, log });
 }
 
-function systemPrompt(products: RecProduct[], budget: string, force: boolean, range: PriceRange | null): string {
+function systemPrompt(products: RecProduct[], budget: string, force: boolean, range: PriceRange | null, exact: boolean): string {
   const list = products.map((p) => `${p.id}|${p.name}|${p.price}원|${p.band}`).join('\n');
   return [
     '너는 생일 펀딩 앱 "십시일선"의 선물 추천 도우미다. 생일 주인공(사용자)이 친구들에게 받고 싶은 선물 하나를 고르게 돕는다.',
     `사용자가 고른 예산: ${budget}`,
-    ...(range
+    ...(range && exact
       ? [`사용자가 채팅에서 말한 가격: ${range.max === null ? `${won(range.min)} 이상` : `${won(range.min)} ~ ${won(range.max)}`}. 이 가격 안의 상품만 추천한다.`]
+      : []),
+    ...(range && !exact
+      ? [
+          `사용자가 말한 ${range.label} 상품은 목록에 없어서, 가격이 가장 가까운 상품만 아래에 보여 준다.`,
+          '이유에 "딱 맞는", "예산에 맞는", "○만원대" 같은 가격이 맞는다는 말을 쓰지 말고, 상품 자체의 장점만 쓴다.',
+        ]
       : []),
     '아래 상품 목록(번호|이름|가격|가격대)에 있는 상품만 추천한다. 목록에 없는 상품은 절대 지어내지 않는다.',
     list,

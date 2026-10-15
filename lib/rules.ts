@@ -322,8 +322,8 @@ export const mustRecommend = (turns: ChatTurn[]) => userTurnCount(turns) >= CHAT
 
 export type RecAnswer = { type: 'ask'; text: string } | { type: 'recommend'; items: RecItem[] };
 
-// 사용자가 말한 가격 범위 (원). max가 null이면 상한 없음
-export type PriceRange = { min: number; max: number | null };
+// 사용자가 말한 가격 범위 (원). max가 null이면 상한 없음, label은 화면 안내용 (예: "20만원대")
+export type PriceRange = { min: number; max: number | null; label: string };
 
 /**
  * 사용자가 채팅에 적은 금액대. 여러 번 말했으면 가장 마지막 말을 따른다.
@@ -338,28 +338,51 @@ export function priceRangeFromTexts(texts: string[]): PriceRange | null {
     const to = m[2] ? Number(m[2]) : from;
     if (!from || to < from) continue;
     const min = from * 10000;
-    if (m[3]) return { min, max: null };
+    const label = `${m[2] ? `${from}~${to}` : from}만원대${m[3] ? ' 이상' : ''}`;
+    if (m[3]) return { min, max: null, label };
     // 끝자리 0 개수만큼 범위가 넓어진다: 5 → 1만 단위, 10·20 → 10만 단위, 100 → 100만 단위
     const zeros = String(to).match(/0*$/)![0].length;
-    return { min, max: (to + 10 ** zeros) * 10000 - 1 };
+    return { min, max: (to + 10 ** zeros) * 10000 - 1, label };
   }
   return null;
 }
 export const inPriceRange = (price: number, r: PriceRange) => price >= r.min && (r.max === null || price <= r.max);
+/** 가격이 범위에서 얼마나 떨어졌는지 (범위 안이면 0) */
+const rangeGap = (price: number, r: PriceRange) =>
+  price < r.min ? r.min - price : r.max !== null && price > r.max ? price - r.max : 0;
 
-/** 금액대 안의 상품이 3개 이상일 때만 그 안에서 추천한다. 3개가 안 되면 null(가격 제한 없이 가까운 상품) */
-export function productsInRange<T extends { price: number }>(products: T[], r: PriceRange | null): T[] | null {
+/**
+ * 말한 금액대에 맞춰 추천 후보를 고른다.
+ * 범위 안 상품이 3개 이상이면 그 상품들(exact), 3개 미만이면 가격이 가장 가까운 3개(exact 아님). 금액대를 안 말했으면 null
+ */
+export function pickByRange<T extends { price: number }>(
+  products: T[],
+  r: PriceRange | null,
+): { products: T[]; exact: boolean } | null {
   if (!r) return null;
   const inside = products.filter((p) => inPriceRange(p.price, r));
-  return inside.length >= 3 ? inside : null;
+  if (inside.length >= 3) return { products: inside, exact: true };
+  // 가까운 순, 같으면 원래 순서(인기순)
+  const near = products
+    .map((p, order) => ({ p, order, gap: rangeGap(p.price, r) }))
+    .sort((a, b) => a.gap - b.gap || a.order - b.order)
+    .slice(0, 3)
+    .map((x) => x.p);
+  return { products: near, exact: false };
 }
+/** 말한 금액대 상품이 없어 가까운 가격으로 골랐을 때 화면 안내 */
+export const nearPriceNote = (r: PriceRange) => `${r.label} 상품이 없어 가까운 가격으로 골랐어요`;
+
+// 금액대에 안 맞는 상품을 골랐는데 이유에 "딱 맞는", "30만원대 예산에" 같은 말을 쓰면 틀린 말이라 막는다
+const PRICE_FIT_WORDS = /딱\s*맞|예산에\s*맞|가격대에\s*맞|\d+\s*만\s*원\s*대/;
 
 /** AI 답(JSON) 검사: 질문이거나, 목록 안의 서로 다른 상품 3개 + 이유 (+ 사용자가 말한 금액대 안의 상품) */
 export function checkRecommendation(
   text: string,
   productIds: number[],
   forceRecommend: boolean,
-  rangeIds: number[] | null = null, // 사용자가 말한 금액대 안의 상품 번호. null이면 가격 검사 안 함
+  rangeIds: number[] | null = null, // 사용자가 말한 금액대에 맞춰 고른 상품 번호. null이면 가격 검사 안 함
+  rangeExact = true, // false면 금액대 상품이 없어 가까운 가격으로 고른 것 → 이유에 "딱 맞는" 같은 말 금지
 ): { ok: true; answer: RecAnswer } | { ok: false; reasons: string[] } {
   let d: { type?: unknown; text?: unknown; items?: unknown };
   try {
@@ -385,6 +408,7 @@ export function checkRecommendation(
     else if (rangeIds && !rangeIds.includes(id)) reasons.push(`말한 금액대 밖의 상품(${id})`);
     if (!reason) reasons.push('이유 없음');
     else if (reason.length > REASON_MAX) reasons.push(`이유가 너무 김(${reason.length}자)`);
+    else if (!rangeExact && PRICE_FIT_WORDS.test(reason)) reasons.push('금액대에 맞다는 틀린 이유');
     items.push({ id, reason });
   }
   if (items.length !== 3) reasons.push(`추천 개수 ${items.length}개`);
@@ -409,7 +433,8 @@ export function ruleRecommend(products: RecProduct[], budget: string, userTexts:
   const said = userTexts.join(' ');
   const hits = INTERESTS.filter((g) => g.words.some((w) => said.includes(w)));
   const budgetIdx = (BANDS as readonly string[]).indexOf(budget); // -1이면 예산 상관없음
-  const pool = productsInRange(products, priceRangeFromTexts(userTexts)) ?? products;
+  const byRange = pickByRange(products, priceRangeFromTexts(userTexts));
+  const pool = byRange?.products ?? products;
   const scored = pool.map((p, order) => {
     const hit = hits.find((g) => g.match.some((m) => p.name.includes(m)));
     const bandIdx = (BANDS as readonly string[]).indexOf(p.band);
@@ -420,7 +445,11 @@ export function ruleRecommend(products: RecProduct[], budget: string, userTexts:
   scored.sort((a, b) => Number(!!b.hit) - Number(!!a.hit) || a.gap - b.gap || a.order - b.order);
   return scored.slice(0, 3).map((s) => ({
     id: s.p.id,
-    reason: s.hit ? s.hit.reason : budgetIdx >= 0 ? `${budget} 예산에 맞는 인기 선물이에요` : '많이 주고받는 인기 선물이에요',
+    reason: s.hit
+      ? s.hit.reason
+      : byRange && !byRange.exact
+        ? '말한 가격에 가장 가까운 선물이에요'
+        : budgetIdx >= 0 ? `${budget} 예산에 맞는 인기 선물이에요` : '많이 주고받는 인기 선물이에요',
   }));
 }
 
