@@ -232,13 +232,14 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 .d-modern .big{font-size:42px;font-weight:900;letter-spacing:.02em;line-height:.95;color:#1d1d1f;position:relative;z-index:2}
 .d-modern .bigsub{font-size:12px;letter-spacing:.3em;color:#b08a2e;margin-top:8px;font-weight:700}
 .d-modern .bar{width:60px;height:3px;background:#c9a24a;margin:20px auto 0}
-.d-modern .gm{position:absolute;left:26px;bottom:70px;width:58px;height:58px;border-radius:50%;z-index:2;
-  background:radial-gradient(circle at 35% 30%,#fff1b8,#e1b54a 50%,#a97a1d);box-shadow:0 0 0 3px #f3e2b0,0 6px 12px -4px rgba(120,80,0,.5)}
+/* 금메달·도장 고리도 그림자 대신 테두리로 (아이폰 이미지 저장 때 그림자가 옆으로 밀려 잔상이 생김). 테두리만큼 크기·위치를 조정해 보이는 모습은 같게 */
+.d-modern .gm{position:absolute;left:23px;bottom:67px;width:64px;height:64px;border-radius:50%;z-index:2;
+  border:3px solid #f3e2b0;background:radial-gradient(circle at 35% 30%,#fff1b8,#e1b54a 50%,#a97a1d) padding-box}
 .d-modern .gm::before,.d-modern .gm::after{content:"";position:absolute;top:50px;width:16px;height:30px;background:#c9a24a;z-index:-1}
 .d-modern .gm::before{left:12px;transform:rotate(14deg)}
 .d-modern .gm::after{right:12px;transform:rotate(-14deg)}
 .d-modern .seal{position:absolute;right:24px;bottom:68px;width:66px;height:66px;border-radius:50%;background:#c4262b;color:#fff;font-size:13px;font-weight:800;line-height:1.15;display:grid;place-items:center;transform:rotate(-10deg);z-index:2;
-  box-shadow:inset 0 0 0 3px rgba(255,255,255,.35),0 4px 10px -3px rgba(150,0,0,.5)}
+  border:3px solid #d97275}
 .d-modern .c-meta{margin-top:auto;padding-top:80px}
 
 .d-kids{background:#FFE36E;color:#3d2a00;font-family:"Nanum Pen Script",var(--sys);padding-top:30px;
