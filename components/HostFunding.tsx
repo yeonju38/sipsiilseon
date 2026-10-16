@@ -113,7 +113,7 @@ export default function HostFunding({ id, justCreated, siteUrl }: { id: string; 
             <div className="kv"><span>상품 합계</span><b>{won(sum.total)}</b></div>
             <div className="kv"><span>포인트 사용</span><b>{pts(sum.used)}</b></div>
             <div className="kv"><span>추가 결제 (테스트)</span><b className={sum.extra ? 'plus' : ''}>{won(sum.extra)}</b></div>
-            <div className="kv total"><span>남는 포인트 (이월)</span><b className={sum.left ? 'carry' : ''}>{pts(sum.left)}</b></div>
+            <div className="kv total"><span>남는 포인트</span><b className={sum.left ? 'carry' : ''}>{pts(sum.left)}</b></div>
           </div>
 
           <div className="sec"><div className="sec-h"><h2>배송지</h2>{d.lastAddress && !addrTouched && <small>직전 배송지를 불러왔어요</small>}</div>
@@ -164,7 +164,7 @@ export default function HostFunding({ id, justCreated, siteUrl }: { id: string; 
         {cart.length > 0 && (
           <div className="cartbar glass">
             <div className="cartbar-info"><b>{sum.count}개 · {won(sum.total)}</b>
-              <small className={sum.extra ? 'plus' : 'carry'}>{sum.extra ? `${won(sum.extra)} 추가 결제` : sum.left ? `${pts(sum.left)} 이월` : '포인트로 딱 맞게'}</small></div>
+              <small className={sum.extra ? 'plus' : 'carry'}>{sum.extra ? `${won(sum.extra)} 추가 결제` : sum.left ? `${pts(sum.left)} 남음` : '포인트로 딱 맞게'}</small></div>
             <button className="btn btn-y" onClick={() => { setErr({}); setView('checkout'); }}>장바구니 보기</button>
           </div>
         )}
