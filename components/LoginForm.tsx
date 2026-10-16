@@ -35,11 +35,9 @@ export default function LoginForm() {
       <div className="pad">
         <div className="glass card" style={{ marginTop: 6, fontWeight: 700, textAlign: 'center' }}>데모 앱이에요</div>
         <p className="sub" style={{ marginTop: 12 }}>펀딩을 열고 참여 금액을 확인하려면 로그인이 필요해요. 참여자는 로그인 없이 링크로 참여해요.</p>
-        <div className="glass card stack" style={{ marginTop: 14 }}>
-          <p style={{ margin: 0, fontWeight: 700 }}>테스터 계정으로만 로그인할 수 있어요</p>
-          <p className="muted" style={{ margin: 0 }}>버튼을 누르면 테스터 계정(test123)으로 바로 로그인돼요.</p>
+        <div style={{ marginTop: 18 }}>
+          <button className="btn btn-y" onClick={loginAsTester} disabled={busy}>{busy ? '로그인하는 중…' : '테스터로 로그인'}</button>
           {err && <div className="err" role="alert">{err}</div>}
-          <button className="btn btn-y" onClick={loginAsTester} disabled={busy}>{busy ? '로그인하는 중…' : '테스터 계정으로 로그인'}</button>
         </div>
       </div>
     </>
