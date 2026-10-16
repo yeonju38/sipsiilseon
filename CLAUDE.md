@@ -97,7 +97,8 @@
 
 ## 확정한 결정 사항 (기획서에 없어서 정한 것, 바뀌면 여기부터 고칠 것)
 - 데모 로그인(2026-10-16): 새 가입을 받지 않는다. Supabase "Allow new users to sign up"을 끄고(사용자가 직접), 로그인 화면에서 가입 탭을 없앴다.
-  로그인 화면 위에 "데모 앱이에요", 아래에 "테스터 계정으로만 로그인할 수 있어요"와 테스터 아이디·비밀번호(`test123`/`test123`, 공개용)를 보여 준다(`components/LoginForm.tsx`).
+  로그인 화면은 위에 "데모 앱이에요", 입력칸 없이 "테스터 계정으로 로그인" 버튼 하나(`test123` 계정, 공개용, `components/LoginForm.tsx`).
+  계정은 test123 하나만 남겼다(yeonju·chae0는 2026-10-16 사용자가 SQL로 삭제).
   가입을 다시 열려면 Supabase 설정과 LoginForm을 함께 되돌린다
 - 주최자 로그인: 아이디+비밀번호 (가입 시 이름 입력). 아이디는 영문 소문자+숫자 4~20자(대문자는 소문자로 맞춤).
   Supabase Auth는 이메일이 필요해서 `lib/rules.ts`의 `loginIdToEmail`로 `{아이디}@sipsiilseon.app`을 만들어 넘긴다(메일은 보내지 않음, Confirm email 꺼야 함)
